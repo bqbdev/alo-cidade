@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#123f37">
+  <meta name="description" content="Acompanhe e informe ocorrências urbanas na sua cidade. Uma iniciativa independente da BQ Systems.">
+  <title>Alô Cidade — Sua cidade em tempo real</title>
+  <link rel="icon" href="./assets/icon-192.png">
+  <link rel="apple-touch-icon" href="./assets/icon-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
+  <script src="./app.js" type="module"></script>
+</head>
+<body>
+  <header class="header">
+    <div class="header-inner">
+      <a class="brand" href="./" aria-label="Alô Cidade, início"><span class="brand-icon"><img src="./assets/icon-192.png" alt=""></span><span>alô<span class="brand-accent">cidade</span><small>by BQ Systems</small></span></a>
+      <div class="header-actions"><button id="cityButton" class="city-btn" type="button"><span class="small-icon">⌖</span><span id="cityLabel">Mogi Guaçu · SP</span><span>⌄</span></button><button id="profileButton" type="button" class="profile-btn" aria-label="Entrar ou abrir perfil">Entrar</button></div>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="hero">
+      <div class="hero-content">
+        <p class="eyebrow"><span class="live-dot"></span> INFORMAÇÃO COLABORATIVA</p>
+        <h1>Sua cidade.<br>Mais conectada.</h1>
+        <p>Acompanhe o que acontece perto de você e ajude a transformar o seu bairro.</p>
+        <button class="primary hero-btn" id="heroReport" type="button"><span class="plus">+</span> Registrar ocorrência</button>
+      </div>
+      <div class="hero-art" aria-hidden="true"><div class="orb orb-one"></div><div class="orb orb-two"></div><div class="street s1"></div><div class="street s2"></div><div class="street s3"></div><div class="street s4"></div><div class="city-pin"><img src="./assets/icon-192.png" alt=""></div><span class="floating-dot d1"></span><span class="floating-dot d2"></span><span class="floating-dot d3"></span></div>
+    </section>
+    <section class="stats" aria-label="Resumo de ocorrências recentes">
+      <article><span class="stat-icon alert-icon">!</span><div><strong id="statOpen">—</strong><span>Em aberto</span></div></article>
+      <article><span class="stat-icon resolved-icon">✓</span><div><strong id="statResolved">—</strong><span>Resolvidas</span></div></article>
+      <article><span class="stat-icon people-icon">↗</span><div><strong id="statConfirm">—</strong><span>Confirmações</span></div></article>
+    </section>
+    <p class="stat-note">Resumo das ocorrências recentes carregadas</p>
+    <section class="categories-section">
+      <div class="section-heading"><h2>O que está acontecendo?</h2><button class="text-btn" id="clearFilters" type="button">Ver todas</button></div>
+      <div id="categories" class="category-grid"></div>
+    </section>
+    <section class="feed-section" id="feedSection">
+      <div class="section-heading"><div><h2 id="feedHeading">Ocorrências recentes</h2><p id="feedSubtitle">Acompanhe os registros da comunidade</p></div><button id="toggleMap" class="secondary compact" type="button">⌖ Mapa</button></div>
+      <div class="filter-row"><select id="statusFilter" aria-label="Filtrar situação"><option value="all">Todas as situações</option><option value="open">Em aberto</option><option value="resolved">Resolvidas</option></select><select id="sortFilter" aria-label="Ordenar"><option value="recent">Mais recentes</option><option value="popular">Mais confirmadas</option></select></div>
+      <div id="mapPanel" class="map-panel" hidden><div id="map"></div><p class="muted" id="mapNote">Somente registros com localização informada aparecem no mapa.</p></div>
+      <div id="feedNotice" role="status" class="notice">Conectando à cidade…</div>
+      <div id="feed" class="feed-grid"></div>
+    </section>
+    <footer><strong>Alô Cidade</strong> · Uma iniciativa independente da BQ Systems.<br>Relatos da comunidade não substituem canais oficiais nem serviços de emergência.<br><button class="text-btn" id="privacyButton" type="button">Privacidade e uso responsável</button></footer>
+  </main>
+  <nav class="bottom-nav" aria-label="Navegação principal">
+    <button id="navHome" class="nav-item active" type="button"><span>⌂</span>Início</button>
+    <button id="navMap" class="nav-item" type="button"><span>⌖</span>Mapa</button>
+    <button class="nav-new" id="navReport" aria-label="Registrar ocorrência" type="button">+</button>
+    <button id="navMine" class="nav-item" type="button"><span>▤</span>Meus relatos</button>
+    <button id="navProfile" class="nav-item" type="button"><span>◉</span>Perfil</button>
+  </nav>
+  <dialog id="cityDialog"><form id="cityForm" class="dialog-body"><div class="dialog-head"><h2>Escolha sua cidade</h2><button class="close" type="button" data-close="cityDialog" aria-label="Fechar">×</button></div><label>Município<input id="cityInput" required maxlength="70" autocomplete="address-level2" placeholder="Ex.: Mogi Guaçu"></label><label>Estado<select id="stateInput" required></select></label><button class="primary" type="submit">Aplicar cidade</button></form></dialog>
+  <dialog id="reportDialog"><form id="reportForm" class="dialog-body"><div class="dialog-head"><div><p class="eyebrow">COMUNIDADE</p><h2>Registrar ocorrência</h2></div><button class="close" type="button" data-close="reportDialog" aria-label="Fechar">×</button></div><p class="muted">Os registros passam por moderação antes de aparecer no mapa.</p><label>Categoria<select id="reportCategory" required></select></label><label>Bairro / rua pública<input id="reportPlace" maxlength="100" required placeholder="Ex.: Jardim Novo, Rua Brasil"></label><label>Descrição<textarea id="reportDescription" maxlength="350" rows="3" required placeholder="O que está acontecendo?"></textarea></label><label>Gravidade<select id="reportSeverity"><option value="low">Baixa</option><option value="medium" selected>Moderada</option><option value="high">Alta</option></select></label><div class="location-tool"><button id="gpsButton" class="secondary" type="button">⌖ Usar localização atual</button><span id="gpsLabel" class="muted">Opcional · ponto aproximado publicado</span></div><label class="photo-label">Foto (opcional)<input id="reportPhoto" type="file" accept="image/*"><span class="muted">Evite rostos, placas e endereços residenciais. Fotos serão reduzidas.</span></label><img id="photoPreview" hidden alt="Prévia da foto enviada"><label class="consent"><input id="consent" type="checkbox" required><span>Confirmo que o relato é verdadeiro, sobre um espaço público, e não divulga dados pessoais. Autorizo a publicação da foto e localização aproximada.</span></label><button class="primary" id="submitReport" type="submit">Enviar para moderação</button><p id="reportState" class="form-state" role="status"></p></form></dialog>
+  <dialog id="profileDialog"><div class="dialog-body"><div class="dialog-head"><h2>Meu perfil</h2><button class="close" type="button" data-close="profileDialog" aria-label="Fechar">×</button></div><div id="profileContent"></div><div class="profile-links"><button id="myReportsBtn" class="secondary" type="button">Meus relatos</button><button id="adminButton" hidden class="secondary" type="button">Painel de moderação</button><button id="installButton" hidden class="secondary" type="button">Instalar aplicativo</button></div><p class="muted">Você pode consultar ocorrências sem login. Entre para contribuir.</p></div></dialog>
+  <dialog id="mineDialog"><div class="dialog-body"><div class="dialog-head"><h2>Meus relatos</h2><button class="close" type="button" data-close="mineDialog" aria-label="Fechar">×</button></div><div id="mineList"></div></div></dialog>
+  <dialog id="adminDialog"><div class="dialog-body admin-dialog"><div class="dialog-head"><h2>Moderação</h2><button class="close" type="button" data-close="adminDialog" aria-label="Fechar">×</button></div><p class="muted">Confira localização, descrição e foto. Rejeite dados pessoais, spam e duplicatas. Para resolver ou remover um registro publicado, use os controles nas ocorrências.</p><button id="refreshAdmin" class="secondary" type="button">Atualizar fila</button><div id="adminList"></div></div></dialog>
+  <dialog id="privacyDialog"><div class="dialog-body"><div class="dialog-head"><h2>Privacidade</h2><button class="close" type="button" data-close="privacyDialog" aria-label="Fechar">×</button></div><p>O Alô Cidade é uma plataforma colaborativa independente. Não representa a prefeitura nem garante a solução das ocorrências.</p><p>Utilizamos o login Google para autenticar contribuições. Seus dados da conta não são exibidos no mapa. Relatos e imagens aprovados ficam públicos, e a localização é aproximada. Não publique dados privados, rostos, placas, acusações ou imagens de acidentes com vítimas.</p><p>O mapa usa OpenStreetMap e pode enviar dados técnicos de conexão ao provedor de mapas. Você pode negar a localização e informar apenas uma rua ou bairro. Para dúvidas, solicitação de remoção de dados e direitos de privacidade, contate a BQ Systems pelo seu site oficial.</p><a class="secondary" href="https://bqsystems.com.br/" target="_blank" rel="noopener">Contato BQ Systems</a></div></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "submissions",
+      "fieldPath": "photo",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "reports",
+      "fieldPath": "photo",
+      "indexes": []
+    }
+  ]
+}

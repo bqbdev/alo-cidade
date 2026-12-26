@@ -1,0 +1,129 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Data model:
+    // /admins/{uid}: created only by the project administrator in Firebase Console.
+    // /submissions/{id}: private report with uid, cityId, city, state, category, place,
+    // description, severity, lat/lng (nullable numbers), photo (JPEG data URI or empty),
+    // createdAt (timestamp), status (pending/approved/rejected).
+    // /cities/{cityId}/reports/{id}: public moderated report with the same content
+    // minus uid, status (open/resolved), publishedAt, confirmations, repairs, flags.
+    // /cities/{cityId}/reports/{id}/votes/{uid}_{kind}: private, immutable vote
+    // with kind (confirm/repair/flag), createdAt (timestamp). Counts are atomic.
+    // A report is a public-space observation, never a user's private account record.
+    function isAuthenticated() { return request.auth != null; }
+    function isOwner(uid) { return isAuthenticated() && request.auth.uid == uid; }
+    function isAdmin() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.enabled == true;
+    }
+    function uidUnchanged(d) { return isOwner(d.uid); }
+    function uidNotModified() { return request.resource.data.uid == resource.data.uid; }
+    function bounded(s,min,max) { return s is string && s.size() >= min && s.size() <= max; }
+    function validContent(d) {
+      return bounded(d.city,2,70) &&
+        d.state in ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'] &&
+        bounded(d.cityId,4,75) && d.cityId.matches('^[a-z]{2}-[a-z0-9]+(-[a-z0-9]+)*$') &&
+        d.category in ['buracos','agua','energia','internet','transito','alagamento','iluminacao','pets','interdicao','descarte','vazamento','outros'] &&
+        bounded(d.place,3,100) && bounded(d.description,5,350) &&
+        d.severity in ['low','medium','high'] &&
+        ((d.lat == null && d.lng == null) ||
+          (d.lat is number && d.lat >= -90 && d.lat <= 90 &&
+           d.lng is number && d.lng >= -180 && d.lng <= 180)) &&
+        bounded(d.photo,0,48000) &&
+        (d.photo == '' || d.photo.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')) &&
+        d.createdAt is timestamp;
+    }
+    function validSubmission(d) {
+      let fields = ['uid','cityId','city','state','category','place','description','severity','lat','lng','photo','createdAt','status'];
+      return d.keys().hasAll(fields) && d.keys().hasOnly(fields) &&
+        bounded(d.uid,1,128) && validContent(d) &&
+        d.status in ['pending','approved','rejected'];
+    }
+    function validPublic(d,cityId) {
+      let fields = ['cityId','city','state','category','place','description','severity','lat','lng','photo','createdAt','status','publishedAt','confirmations','repairs','flags'];
+      return d.keys().hasAll(fields) && d.keys().hasOnly(fields) &&
+        validContent(d) && d.cityId == cityId &&
+        d.status in ['open','resolved'] && d.publishedAt is timestamp &&
+        d.confirmations is int && d.confirmations >= 0 && d.confirmations <= 1000000 &&
+        d.repairs is int && d.repairs >= 0 && d.repairs <= 1000000 &&
+        d.flags is int && d.flags >= 0 && d.flags <= 1000000;
+    }
+    function validVote(d) {
+      return d.keys().hasAll(['kind','createdAt']) && d.keys().hasOnly(['kind','createdAt']) &&
+        d.kind in ['confirm','repair','flag'] && d.createdAt is timestamp;
+    }
+    function votePath(cityId,reportId,kind) {
+      return /databases/$(database)/documents/cities/$(cityId)/reports/$(reportId)/votes/$(request.auth.uid + '_' + kind);
+    }
+    function reportPath(cityId,reportId) {
+      return /databases/$(database)/documents/cities/$(cityId)/reports/$(reportId);
+    }
+    function countBump(before,after,kind) {
+      return (kind == 'confirm' && after.diff(before).affectedKeys().hasOnly(['confirmations']) &&
+          before.status == 'open' && after.confirmations == before.confirmations + 1) ||
+        (kind == 'repair' && after.diff(before).affectedKeys().hasOnly(['repairs']) &&
+          before.status == 'open' && after.repairs == before.repairs + 1) ||
+        (kind == 'flag' && after.diff(before).affectedKeys().hasOnly(['flags']) &&
+          after.flags == before.flags + 1);
+    }
+    function newVote(cityId,reportId,kind) {
+      let path = votePath(cityId,reportId,kind);
+      return countBump(resource.data,request.resource.data,kind) &&
+        !exists(path) && existsAfter(path) &&
+        getAfter(path).data.kind == kind &&
+        getAfter(path).data.createdAt == request.time;
+    }
+
+    match /admins/{uid} {
+      allow get: if isOwner(uid);
+      allow list, create, update, delete: if false;
+    }
+    match /submissions/{id} {
+      allow get: if isAdmin() || isOwner(resource.data.uid);
+      allow list: if (isAdmin() || isOwner(resource.data.uid)) &&
+        request.query.limit != null && request.query.limit <= 50;
+      allow create: if isAuthenticated() && validSubmission(request.resource.data) &&
+        uidUnchanged(request.resource.data) && request.resource.data.createdAt == request.time &&
+        request.resource.data.status == 'pending';
+      allow update: if isAdmin() && validSubmission(request.resource.data) &&
+        uidNotModified() && resource.data.status == 'pending' &&
+        request.resource.data.status in ['approved','rejected'] &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+      allow delete: if isAdmin();
+    }
+    match /cities/{cityId}/reports/{reportId} {
+      // Explicit public consultation: approved reports only, no UID, contact info or auth fields.
+      allow get: if true;
+      allow list: if request.query.limit != null && request.query.limit <= 40;
+      allow create: if isAdmin() && validPublic(request.resource.data,cityId) &&
+        request.resource.data.status == 'open' && request.resource.data.publishedAt == request.time &&
+        request.resource.data.createdAt <= request.time &&
+        request.resource.data.confirmations == 0 && request.resource.data.repairs == 0 &&
+        request.resource.data.flags == 0;
+      allow update: if validPublic(request.resource.data,cityId) &&
+        ((isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])) ||
+         (isAuthenticated() && (newVote(cityId,reportId,'confirm') ||
+          newVote(cityId,reportId,'repair') || newVote(cityId,reportId,'flag'))));
+      allow delete: if isAdmin();
+
+      match /votes/{voteId} {
+        allow get: if isAuthenticated() &&
+          (voteId == request.auth.uid + '_confirm' || voteId == request.auth.uid + '_repair' ||
+           voteId == request.auth.uid + '_flag') &&
+          exists(reportPath(cityId,reportId));
+        allow create: if isAuthenticated() && validVote(request.resource.data) &&
+          voteId == request.auth.uid + '_' + request.resource.data.kind &&
+          request.resource.data.createdAt == request.time &&
+          exists(reportPath(cityId,reportId)) && existsAfter(reportPath(cityId,reportId)) &&
+          countBump(get(reportPath(cityId,reportId)).data,
+            getAfter(reportPath(cityId,reportId)).data,request.resource.data.kind);
+        allow list, update, delete: if false;
+      }
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
